@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 882 440" width="882" height="440" role="img" aria-label="open-told lists five changes under the day they were first seen: whose text it is, what changed, tokens and version">
+<rect width="882" height="440" rx="10" fill="#15181d"/>
+<circle cx="22" cy="20" r="5.5" fill="#f47067"/><circle cx="41" cy="20" r="5.5" fill="#e0b04a"/><circle cx="60" cy="20" r="5.5" fill="#57c26b"/>
+<g font-family="Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="13" xml:space="preserve">
+<text x="22.0" y="60"><tspan fill="#7d8590">$ </tspan><tspan fill="#f0f3f6">open-told</tspan></text>
+<text x="22.0" y="102"><tspan fill="#f0f3f6" font-weight="600">Last 30 days: 4 changes by vendors, 1 of them without a new version; 1 change by you.</tspan></text>
+<text x="22.0" y="144"><tspan fill="#f0f3f6" font-weight="600">18 Dec 2026</tspan></text>
+<text x="37.7" y="165"><tspan fill="#7d8590">ca83ab1</tspan></text><text x="108.1" y="165"><tspan fill="#d4d8de">Claude Code</tspan></text><text x="209.9" y="165"><tspan fill="#7d8590">you</tspan></text><text x="256.9" y="165"><tspan fill="#57c26b">new</tspan><tspan fill="#d4d8de"> skill release-notes</tspan></text><text x="750.2" y="165" text-anchor="end"><tspan fill="#d4d8de">+28</tspan></text>
+<text x="22.0" y="207"><tspan fill="#f0f3f6" font-weight="600">14 Dec 2026</tspan></text>
+<text x="37.7" y="228"><tspan fill="#7d8590">7f73a95</tspan></text><text x="108.1" y="228"><tspan fill="#d4d8de">OpenCode</tspan></text><text x="209.9" y="228"><tspan fill="#4cc3d9">them</tspan></text><text x="256.9" y="228"><tspan fill="#57c26b">new</tspan><tspan fill="#d4d8de"> tool generate_image</tspan></text><text x="750.2" y="228" text-anchor="end"><tspan fill="#d4d8de">+34</tspan></text><text x="765.9" y="228"><tspan fill="#7d8590">→ 2.6.4</tspan></text>
+<text x="22.0" y="270"><tspan fill="#f0f3f6" font-weight="600">13 Dec 2026</tspan></text>
+<text x="37.7" y="291"><tspan fill="#7d8590">27d3565</tspan></text><text x="108.1" y="291"><tspan fill="#d4d8de">Claude Code</tspan></text><text x="209.9" y="291"><tspan fill="#4cc3d9">them</tspan></text><text x="256.9" y="291"><tspan fill="#e0b04a">reworded</tspan><tspan fill="#d4d8de">: Before you delete a file,… now "it in this co…</tspan></text><text x="750.2" y="291" text-anchor="end"><tspan fill="#d4d8de">+17</tspan></text><text x="765.9" y="291"><tspan fill="#7d8590">→ 2.1.351</tspan></text>
+<text x="22.0" y="333"><tspan fill="#f0f3f6" font-weight="600">12 Dec 2026</tspan></text>
+<text x="37.7" y="354"><tspan fill="#7d8590">a58a4b3</tspan></text><text x="108.1" y="354"><tspan fill="#d4d8de">Codex</tspan></text><text x="209.9" y="354"><tspan fill="#4cc3d9">them</tspan></text><text x="256.9" y="354"><tspan fill="#57c26b">added</tspan><tspan fill="#d4d8de">: Asking the user</tspan></text><text x="750.2" y="354" text-anchor="end"><tspan fill="#d4d8de">+45</tspan></text><text x="765.9" y="354"><tspan fill="#e0b04a">same version</tspan></text>
+<text x="22.0" y="396"><tspan fill="#f0f3f6" font-weight="600">11 Dec 2026</tspan></text>
+<text x="37.7" y="417"><tspan fill="#7d8590">856978c</tspan></text><text x="108.1" y="417"><tspan fill="#d4d8de">Antigravity</tspan></text><text x="209.9" y="417"><tspan fill="#4cc3d9">them</tspan></text><text x="256.9" y="417"><tspan fill="#e0b04a">edited</tspan><tspan fill="#d4d8de"> start_subagent, 4 new options for model: small-f…</tspan></text><text x="750.2" y="417" text-anchor="end"><tspan fill="#d4d8de">+28</tspan></text>
+</g>
+</svg>

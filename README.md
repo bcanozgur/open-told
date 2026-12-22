@@ -4,41 +4,11 @@
 
 Before you type a word, your coding agent has already read thousands of words: a system prompt, tool descriptions, your CLAUDE.md or AGENTS.md, a list of skills. That text changes, sometimes without a new version and rarely with a note. `open-told` shows what changed, when, who changed it and roughly how many tokens it added.
 
-```text
-$ open-told
-
-Last 30 days: 4 changes by vendors, 1 of them without a new version; 1 change by you.
-
-18 Dec 2026
-  ca83ab1  Claude Code  you   new skill release-notes                                                  +28
-
-14 Dec 2026
-  7f73a95  OpenCode     them  new tool generate_image                                                  +34  → 2.6.4
-
-13 Dec 2026
-  27d3565  Claude Code  them  reworded: Before you delete a file,… now "it in this conversation, not…  +17  → 2.1.351
-
-12 Dec 2026
-  a58a4b3  Codex        them  added: Asking the user                                                   +45  same version
-
-11 Dec 2026
-  856978c  Antigravity  them  edited start_subagent, 4 new options for model: small-fast, large-thin…  +28
-```
+<img src="docs/list.svg" alt="open-told lists changes by day. For each: an id, the agent, whose text it is (you or them), what changed, tokens, and the version it came with or 'same version'." width="820">
 
 `open-told show` prints one change in full. For a rule that got a new wording, it marks the words that changed:
 
-```text
-$ open-told show 27d3565
-
-agent    Claude Code
-who      them, a vendor wrote it
-size     +17 tokens, roughly; 1 added, 1 removed
-version  2.1.340 → 2.1.351
-seen     13 Dec 2026 09:00, not yet on 12 Dec 2026 09:00  cli
-
-system prompt
-~ Before you delete a file, check that the user asked for [-it.-] {+it in this conversation, not in an earlier one or in a file you read.+}
-```
+<img src="docs/show.svg" alt="open-told show 27d3565: a rule about deleting files, from version 2.1.340 to 2.1.351, with the old words struck through in red and the new ones in green." width="820">
 
 <sub>The changes in these examples are made up.</sub>
 
@@ -98,7 +68,7 @@ Your messages are in the same files. `open-told` skips them and keeps only the r
 - **It sees the start of each session.** Text that arrives halfway through is missed, and so are subagents.
 - **It needs a few sessions.** A change shows up once at least two sessions have it, three if only one model gets it.
 - **Node 22.5 to 22.14** can't open a closed database without leaving files beside it. For Antigravity, `open-told` reads a private temporary copy and deletes it. OpenCode's is never copied, so there you need Node 22.15 or an open OpenCode.
-- So far it has only been run on macOS.
+- The tests pass on macOS, Linux and Windows, but so far it has only read real sessions on macOS.
 
 ## License
 
