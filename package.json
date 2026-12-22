@@ -1,0 +1,49 @@
+{
+  "name": "open-told",
+  "version": "0.1.0",
+  "description": "A git log for what your coding agents are told: see when system prompts, tools, CLAUDE.md, AGENTS.md or skills changed, and who changed them. For Claude Code, Codex, Antigravity and OpenCode.",
+  "type": "module",
+  "license": "MIT",
+  "author": "bcanozgur",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "opencode",
+    "antigravity",
+    "system-prompt",
+    "agents-md",
+    "claude-md",
+    "coding-agent",
+    "cli"
+  ],
+  "bin": {
+    "open-told": "dist/cli.js",
+    "told": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "tsc --noEmit && node --experimental-strip-types --experimental-sqlite --no-warnings --test \"test/*.test.ts\"",
+    "start": "node --experimental-strip-types --no-warnings src/cli.ts",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "fzstd": "^0.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bcanozgur/open-told.git"
+  },
+  "homepage": "https://github.com/bcanozgur/open-told#readme",
+  "bugs": "https://github.com/bcanozgur/open-told/issues"
+}

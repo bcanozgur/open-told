@@ -1,0 +1,119 @@
+import { join } from 'node:path';
+import { Decompress } from 'fzstd';
+import { findFiles, LineSplitter, parseJson, readChunks } from '../files.ts';
+import type { Item, Kind, ReadOptions, ReadResult, Snapshot } from '../types.ts';
+
+const NEEDLES = ['"type":"session_meta"', '"type":"turn_context"', '"type":"world_state"', '"type":"token_count"'].map((s) => Buffer.from(s));
+
+/** Enough to get past the opening records of any session seen so far. */
+const MAX_BYTES = 8 << 20;
+
+export function readCodex({ home, env, onProgress }: ReadOptions): ReadResult {
+  const root = env.CODEX_HOME || join(home, '.codex');
+  const files = ['sessions', 'archived_sessions'].flatMap((d) => findFiles(join(root, d), /\.jsonl(\.zst)?$/));
+  const snapshots: Snapshot[] = [];
+  const seen = new Set<string>();
+  let unreadable = 0;
+  files.forEach((file, i) => {
+    try {
+      const found = readSession(file.path);
+      if (found && !seen.has(found.key)) {
+        seen.add(found.key);
+        snapshots.push(found.snapshot);
+      }
+    } catch {
+      unreadable++;
+    }
+    onProgress?.(i + 1, files.length);
+  });
+  return { agent: 'codex', snapshots, unreadable };
+}
+
+function readSession(path: string): { key: string; snapshot: Snapshot } | null {
+  let meta: any;
+  let model: string | null = null;
+  let version: string | null = null;
+  const items = new Map<string, Item>();
+  const recorded = new Set<Kind>();
+  const add = (item: Item) => {
+    const key = `${item.kind} ${item.name}`;
+    if (!items.has(key)) items.set(key, item);
+  };
+  let bytes = 0;
+
+  const lines = new LineSplitter((line) => {
+    bytes += line.length;
+    if (bytes > MAX_BYTES) return false;
+    const head = line.subarray(0, 300);
+    if (!NEEDLES.some((n) => head.includes(n))) return true;
+    const o = parseJson(line);
+    const p = o?.payload ?? {};
+    if (o?.type === 'session_meta' && !meta) {
+      meta = p;
+      // Subagents and the automatic reviewer get prompts of their own.
+      if (p.source && typeof p.source === 'object') return false;
+      version = p.cli_version ?? null;
+      const base = p.base_instructions?.text;
+      if (base) {
+        recorded.add('prompt');
+        add({ kind: 'prompt', name: 'system prompt', text: base });
+      }
+    } else if (o?.type === 'turn_context') {
+      model ??= p.model ?? null;
+      if (typeof p.user_instructions === 'string') {
+        recorded.add('file');
+        add({ kind: 'file', name: 'AGENTS.md', text: p.user_instructions });
+      }
+    } else if (o?.type === 'world_state') {
+      const state = p.state ?? {};
+      if ('agents_md' in state) {
+        recorded.add('file');
+        if (state.agents_md?.text) add({ kind: 'file', name: 'AGENTS.md', text: state.agents_md.text });
+      }
+      if (typeof state.host_skills?.body === 'string') {
+        recorded.add('skill');
+        for (const skill of skills(state.host_skills.body)) add(skill);
+      }
+    } else if (p.type === 'token_count' && p.info) {
+      return false; // the first request has been answered
+    }
+    return true;
+  });
+
+  if (path.endsWith('.zst')) {
+    // Decompressed piece by piece: only the start of each file is needed.
+    const zstd = new Decompress((chunk) => lines.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)));
+    readChunks(path, (chunk, last) => {
+      zstd.push(chunk, last);
+      return !lines.stopped;
+    }, 1 << 16);
+  } else {
+    readChunks(path, (chunk) => lines.push(chunk), 1 << 16);
+  }
+  lines.end();
+
+  if (!meta || typeof meta.source === 'object' || !recorded.size) return null;
+  return {
+    key: String(meta.id ?? path),
+    snapshot: {
+      agent: 'codex',
+      surface: meta.originator ?? 'unknown',
+      mode: {},
+      version,
+      model,
+      time: Date.parse(meta.timestamp),
+      project: meta.cwd ?? '',
+      items: [...items.values()],
+      recorded: [...recorded],
+    },
+  };
+}
+
+/** "- name: description (file: r2/name/SKILL.md)", with the folders behind r0, r1, ... listed above. */
+function skills(body: string): Item[] {
+  const roots = new Map([...body.matchAll(/^- `(r\d+)` = `([^`]+)`$/gm)].map((m) => [m[1]!, m[2]!]));
+  return [...body.matchAll(/^- ([\w.:-]+): (.*)$/gm)].map((m) => {
+    const root = roots.get(/\(file: (r\d+)\//.exec(m[2]!)?.[1] ?? '') ?? '';
+    return { kind: 'skill', name: m[1]!, text: m[2]!.replace(/ \(file: [^)]*\)\s*$/, ''), who: /[\\/]\.system$/.test(root) ? 'them' : 'you' };
+  });
+}
