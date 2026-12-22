@@ -10,9 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # 22.12 has SQLite behind a flag and can't open a database as immutable
-        node: [22.12.0, 22, 24]
+        include:
+          # 22.12 has SQLite behind a flag and can't open a database as immutable
+          - { os: ubuntu-latest, node: 22.12.0 }
+          - { os: macos-latest, node: 24 }
+          - { os: windows-latest, node: 22 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
