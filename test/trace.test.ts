@@ -320,7 +320,6 @@ test('a whole Antigravity conversation, also when its prompt is lost', (t) => {
 test('a whole OpenCode session', (t) => {
   const home = tempHome(t);
   const db = opencodeDatabase(home, [{ id: 'o', time: START, version: '2.6.4', parts: { 'core/instructions': [{ path: '/work/AGENTS.md', content: 'Use spaces.' }] } }]);
-  t.after(() => db.close());
   db.exec("create table session_message (id text, session_id text, type text, seq integer, time_created integer, data text); alter table instruction_state add column current_values text; insert into instruction_blob values ('new', '[{\"path\":\"/work/AGENTS.md\",\"content\":\"Use tabs.\"}]'); update instruction_state set current_values = '{\"core/instructions\":\"new\"}'");
   const rows: [string, object][] = [
     ['user', { text: 'old request' }],
@@ -333,6 +332,7 @@ test('a whole OpenCode session', (t) => {
   rows.forEach(([type, data], i) => db.prepare('insert into session_message values (?, ?, ?, ?, ?, ?)').run('m' + i, 'o', type, i, START + (i + 1) * 1000, JSON.stringify(data)));
   const [s] = readers.opencode({ home, env: {} }).snapshots;
   const trace = readWhole(s!, home, {});
+  db.close(); // here and not in t.after: the folder is removed first, and Windows can't remove an open file
   assert.deepEqual([trace.whole, trace.end], [true, START + 6000]);
   assert.deepEqual(trace.pieces.map((p) => [p.origin, p.who, p.text, p.still]), [
     ['file', 'you', 'Use spaces.', false],
