@@ -12,7 +12,7 @@ export interface Style {
 }
 
 type Paint = (code: number | string, text: string) => string;
-const painter = (color: boolean): Paint => (code, text) => (color && text ? `\u001b[${code}m${text}\u001b[0m` : text);
+export const painter = (color: boolean): Paint => (code, text) => (color && text ? `\u001b[${code}m${text}\u001b[0m` : text);
 const [RED, GREEN, YELLOW, CYAN, DIM, BOLD] = [31, 32, 33, 36, 2, 1];
 /** Red and struck through, so it can be told from green without seeing either. */
 const STRUCK = '31;9';

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { findFiles, parseJson, readLines } from '../files.ts';
 import { settleOwners, skillOwners } from '../skills.ts';
 import { toolText } from '../text.ts';
@@ -8,6 +8,9 @@ type Owner = ReturnType<typeof skillOwners>;
 
 /** Claude Code 2.1.300 was the first version to record prompts; older files can't have any. */
 const FIRST_RECORDED = Date.parse('2026-10-14T00:00:00Z');
+
+/** Requests of the conversation itself, not of a subagent or a helper. An output style is named after a colon. */
+export const isMain = (querySource: unknown): boolean => /^(?:repl_main_thread(?::.*)?|sdk)$/.test(String(querySource));
 
 const NEEDLES = ['"type":"api-request-shape"', '"type":"api-request"', '"type":"attachment"'].map((s) => Buffer.from(s));
 
@@ -56,7 +59,7 @@ function readSession(path: string, owner: Owner): { key: string; snapshot: Snaps
       if (!attachments.has(type)) attachments.set(type, o.attachment);
     } else if (o.type === 'api-request-shape') {
       shapes.set(o.shapeHash, o.shape);
-    } else if (o.type === 'api-request' && (o.querySource === 'repl_main_thread' || o.querySource === 'sdk')) {
+    } else if (o.type === 'api-request' && isMain(o.querySource)) {
       const shape = shapes.get(o.shapeHash);
       if (!shape) return true;
       const { items, recorded } = pieces(shape, attachments, owner, project);
@@ -66,10 +69,11 @@ function readSession(path: string, owner: Owner): { key: string; snapshot: Snaps
         snapshot: {
           agent: 'claude-code',
           surface: surface || 'unknown',
-          mode: names.has('REPL') ? { prompt: 'code mode', tool: 'code mode' } : {},
+          mode: mode(names.has('REPL'), /:outputStyle:(.+)$/.exec(o.querySource)?.[1]),
           version: o.version ?? null,
           model: o.params?.model ?? null,
           time: Date.parse(o.timestamp),
+          session: basename(path, '.jsonl'),
           project,
           items,
           recorded,
@@ -80,6 +84,11 @@ function readSession(path: string, owner: Owner): { key: string; snapshot: Snaps
     return true;
   });
   return result;
+}
+
+function mode(code: boolean, style?: string): Snapshot['mode'] {
+  const prompt = [code && 'code mode', style && 'style ' + style].filter(Boolean).join(', ');
+  return { ...(prompt ? { prompt } : {}), ...(code ? { tool: 'code mode' } : {}) };
 }
 
 /** In code mode the one REPL tool lists the others in a row; a name a line keeps a change to that list short. */
@@ -133,7 +142,7 @@ function pieces(shape: any, attachments: Map<string, any>, owner: Owner, project
   if (typeof listing?.content === 'string' && Array.isArray(listing.names)) {
     recorded.push('skill');
     const content = '\n' + listing.content;
-    const starts = (listing.names as string[]).map((name) => ({ name, at: content.indexOf(`\n- ${name}:`) })).filter((s) => s.at >= 0).sort((a, b) => a.at - b.at);
+    const starts = (listing.names as string[]).map((name) => ({ name, at: Math.min(...[`\n- ${name}:`, `\n- ${name} (`].map((s) => content.indexOf(s)).filter((at) => at >= 0)) })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at);
     starts.forEach((s, i) => {
       items.push({ kind: 'skill', name: s.name, text: content.slice(s.at + 1, starts[i + 1]?.at).trim(), who: owner(s.name, project) });
     });

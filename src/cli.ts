@@ -1,28 +1,41 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { findChanges, isSmall } from './changes.ts';
 import { agents, readers } from './readers/index.ts';
+import { readWhole } from './readers/whole.ts';
 import { AGENTS, day, dim, headline, legend, list, show, summary, type Style } from './render.ts';
+import { browse, serve } from './server.ts';
 import { sqlite } from './sqlite.ts';
 import { printable } from './text.ts';
+import { findSession, readTrace, type Trace } from './trace.ts';
 import type { Agent, ReadResult } from './types.ts';
+import { answer, report } from './why.ts';
 
-const HELP = `open-told: a git log for what your coding agents are told
+const HELP = `open-told: find out who told your coding agent to do that
 
 Usage
-  open-told              the latest changes in the prompts, tools and files your agents are given
-  open-told show <id>    the text of one change
+  open-told                  open the page: everything your agent was told, searchable
+  open-told why <words...>   who told it that? Lines with any of these words, and whose they are
+  open-told log              what changed lately in the prompts, tools and files it is given
+  open-told show <id>        the text of one change
 
-Options
-  --agent <name>         only claude-code, codex, antigravity or opencode
-  --by <you|them>        only your changes, or only the vendor's
-  --since <when>         a date (2026-12-01) or a number of days (30d)
-  --all                  every change, small ones included
-  --json                 machine-readable output
+Options for the page and why
+  --session <id>             a session; otherwise the newest one of Claude Code in this folder
+  --before-last-message      for why: leave out the last message and what followed it
+  --no-browser               for the page: only print its address
+
+Options for log
+  --agent <name>             only claude-code, codex, antigravity or opencode
+  --by <you|them>            only your changes, or only the vendor's
+  --since <when>             a date (2026-12-01) or a number of days (30d)
+  --all                      every change, small ones included
+
+  --json                     machine-readable output, for why, log and show
   -h, --help
   -v, --version
 
@@ -64,10 +77,15 @@ function read(wanted: readonly Agent[]): ReadResult[] {
 function main(argv: string[]): void {
   const { values, positionals } = parse(argv);
   if (values.help) return console.log(HELP);
-  if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  if (values.version) return console.log(version());
 
-  const [command, id, ...rest] = positionals;
-  if ((command && command !== 'show') || rest.length) throw new UsageError(`unknown command "${positionals.join(' ')}"`);
+  const [named, ...operands] = positionals;
+  const command = named ?? (values.all || values.json || values.agent || values.by || values.since ? 'log' : 'open');
+  if (!['open', 'why', 'log', 'show'].includes(command)) throw new UsageError(`unknown command "${positionals.join(' ')}"`);
+  if (command === 'open') return void open(operands, values);
+  if (command === 'why') return why(operands, values);
+  const [id, ...rest] = operands;
+  if (rest.length || (command === 'log' && id)) throw new UsageError(`${command} doesn't take "${operands.join(' ')}"`);
   if (command === 'show' && !/^[0-9a-f]{4,}$/.test(id ?? '')) throw new UsageError('show needs the id of a change, as printed by open-told');
   if (values.agent && !agents.includes(values.agent as Agent)) throw new UsageError(`--agent takes one of ${agents.join(', ')}`);
   if (values.by && !['you', 'them'].includes(values.by)) throw new UsageError('--by takes you or them');
@@ -101,10 +119,92 @@ function main(argv: string[]): void {
   console.log(out.join('\n'));
 }
 
+/** From the plugin's manifest: an installed plugin has no package.json. */
+function version(): string {
+  for (const place of ['../.claude-plugin/plugin.json', '../plugin/.claude-plugin/plugin.json']) {
+    try {
+      return JSON.parse(readFileSync(new URL(place, import.meta.url), 'utf8')).version;
+    } catch {
+      // running from the source, one folder up
+    }
+  }
+  return 'unknown';
+}
+
+function open(words: string[], values: Values): void {
+  const wanted = values.session ?? process.env.CLAUDE_CODE_SESSION_ID;
+  if (wanted !== undefined && !/^[\w-]+$/.test(wanted)) throw new UsageError('--session takes the id of a session');
+  const here = wanted ?? (findSession(undefined, process.cwd()) ?? '').split(/[\\/]/).at(-1)!.replace(/\.jsonl$/, '');
+  if (values.detach) {
+    // For an agent's shell, which waits until the command ends: a second process keeps the page open.
+    const args = [...process.execArgv, fileURLToPath(import.meta.url), 'open', ...(values['no-browser'] ? ['--no-browser'] : []), ...(here ? ['--session', here] : []), '--', ...words];
+    const child = spawn(process.execPath, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    child.stderr.on('data', (d) => process.stderr.write(d));
+    child.stdout.once('data', (d) => {
+      process.stdout.write(d);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
+    });
+    child.once('exit', (status) => (process.exitCode = status ?? 1));
+    return;
+  }
+  serve((all) => read(all ? agents : ['claude-code'])).then(({ server, url }) => {
+    const address = url + (here ? `&session=${here}` : '') + (words.length ? `&q=${encodeURIComponent(words.join(' '))}` : '');
+    if (values['no-browser']) return console.log(`Open this address. It works once: ${address}`);
+    const done = browse(address);
+    server.once('opened', done).once('close', done);
+    console.log(`The page opens in your browser, and closes itself when you leave it. If none opened, go to this address. It works once:\n${address}`);
+  }, (e) => {
+    console.error(`open-told: could not open the page (${e.message})`);
+    process.exitCode = 1;
+  });
+}
+
+type Values = ReturnType<typeof parse>['values'];
+
+function session(values: Values): Trace {
+  // Claude Code names its session to the commands it runs.
+  const id = values.session ?? process.env.CLAUDE_CODE_SESSION_ID;
+  const path = findSession(id, process.cwd());
+  const trace = path && readTrace(path, { beforeLastMessage: values['before-last-message'] ?? false });
+  if (trace) return trace;
+  if (values.session && !path) {
+    const other = read(agents.filter((a) => a !== 'claude-code')).flatMap((r) => r.snapshots).find((s) => s.session === values.session);
+    if (other) return readWhole(other, homedir(), process.env);
+  }
+  throw new UsageError(path ? `session ${basename(path, '.jsonl')} is too old, or has no answer yet: Claude Code didn't record what it was told` : id ? `no session ${id}` : 'no Claude Code session was started in this folder. Name one with --session, or pick one on the page: open-told');
+}
+
+function why(words: string[], values: Values): void {
+  if (!words.length) throw new UsageError('why needs words to look for, such as: open-told why commit push');
+  const trace = session(values);
+  const found = answer(trace, words, read([trace.agent]).flatMap((r) => r.snapshots));
+  const tty = Boolean(process.stdout.isTTY);
+  if (values.json) return console.log(JSON.stringify({ session: trace.session, version: trace.version, whole: trace.whole, ...found }, null, 2));
+  console.log(report(trace, found, { color: tty && !process.env.NO_COLOR, wrap: tty, width: process.stdout.columns || 120 }));
+}
+
+/** `why --no-verify` looks for a word that happens to start with a dash. */
+function quoteWords(argv: string[]): string[] {
+  const at = argv.findIndex((a, i) => !a.startsWith('-') && argv[i - 1] !== '--session');
+  if (argv[at] !== 'why') return argv;
+  const words: string[] = [];
+  const options = argv.slice(0, at);
+  for (let i = at + 1; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === '--') return ['why', ...options, '--', ...words, ...argv.slice(i + 1)];
+    if (arg === '--session') options.push(arg, ...argv.slice(++i, i + 1));
+    else if (/^(?:--session=.*|--before-last-message|--json|--help|-h)$/.test(arg)) options.push(arg);
+    else words.push(arg);
+  }
+  return ['why', ...options, '--', ...words];
+}
+
 function parse(argv: string[]) {
   try {
     return parseArgs({
-      args: argv,
+      args: quoteWords(argv),
       allowPositionals: true,
       options: {
         agent: { type: 'string' },
@@ -112,6 +212,10 @@ function parse(argv: string[]) {
         since: { type: 'string' },
         all: { type: 'boolean' },
         json: { type: 'boolean' },
+        session: { type: 'string' },
+        'before-last-message': { type: 'boolean' },
+        'no-browser': { type: 'boolean' },
+        detach: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -121,6 +225,8 @@ function parse(argv: string[]) {
   }
 }
 
+// The page outlives the command that opened it with --detach, and then nobody reads this.
+process.stderr.on('error', () => {});
 // Closing the pipe early, as `open-told | head` does, is no error.
 process.stdout.on('error', (e: NodeJS.ErrnoException) => {
   if (e.code === 'EPIPE') process.exit(0);

@@ -29,6 +29,10 @@ export interface Snapshot {
   model: string | null;
   /** Epoch milliseconds. */
   time: number;
+  /** The agent's own id for it. */
+  session?: string;
+  /** The file that holds the whole session, for agents that keep one each. */
+  record?: string;
   /** Working directory, or '' when it isn't recorded. */
   project: string;
   items: Item[];

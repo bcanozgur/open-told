@@ -3,7 +3,7 @@ import { Decompress } from 'fzstd';
 import { findFiles, LineSplitter, parseJson, readChunks } from '../files.ts';
 import type { Item, Kind, ReadOptions, ReadResult, Snapshot } from '../types.ts';
 
-const NEEDLES = ['"type":"session_meta"', '"type":"turn_context"', '"type":"world_state"', '"type":"token_count"'].map((s) => Buffer.from(s));
+const NEEDLES = ['"type":"message","role":"user"', '"type":"session_meta"', '"type":"turn_context"', '"type":"world_state"', '"type":"token_count"'].map((s) => Buffer.from(s));
 
 /** Enough to get past the opening records of any session seen so far. */
 const MAX_BYTES = 8 << 20;
@@ -58,6 +58,13 @@ function readSession(path: string): { key: string; snapshot: Snapshot } | null {
         recorded.add('prompt');
         add({ kind: 'prompt', name: 'system prompt', text: base });
       }
+    } else if (o?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+      for (const block of Array.isArray(p.content) ? p.content : []) {
+        const agents = agentsFile(typeof block?.text === 'string' ? block.text : '');
+        if (!agents) continue;
+        recorded.add('file');
+        add({ kind: 'file', name: !agents.dir || agents.dir === meta?.cwd ? 'AGENTS.md' : join(agents.dir, 'AGENTS.md'), text: agents.text });
+      }
     } else if (o?.type === 'turn_context') {
       model ??= p.model ?? null;
       if (typeof p.user_instructions === 'string') {
@@ -80,17 +87,7 @@ function readSession(path: string): { key: string; snapshot: Snapshot } | null {
     return true;
   });
 
-  if (path.endsWith('.zst')) {
-    // Decompressed piece by piece: only the start of each file is needed.
-    const zstd = new Decompress((chunk) => lines.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)));
-    readChunks(path, (chunk, last) => {
-      zstd.push(chunk, last);
-      return !lines.stopped;
-    }, 1 << 16);
-  } else {
-    readChunks(path, (chunk) => lines.push(chunk), 1 << 16);
-  }
-  lines.end();
+  pour(path, lines);
 
   if (!meta || typeof meta.source === 'object' || !recorded.size) return null;
   return {
@@ -102,6 +99,8 @@ function readSession(path: string): { key: string; snapshot: Snapshot } | null {
       version,
       model,
       time: Date.parse(meta.timestamp),
+      session: String(meta.id ?? ''),
+      record: path,
       project: meta.cwd ?? '',
       items: [...items.values()],
       recorded: [...recorded],
@@ -109,8 +108,32 @@ function readSession(path: string): { key: string; snapshot: Snapshot } | null {
   };
 }
 
+function pour(path: string, lines: LineSplitter): void {
+  if (path.endsWith('.zst')) {
+    // Decompressed piece by piece: often only the start of a file is needed.
+    const zstd = new Decompress((chunk) => lines.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)));
+    readChunks(path, (chunk, last) => {
+      zstd.push(chunk, last);
+      return !lines.stopped;
+    }, 1 << 16);
+  } else {
+    readChunks(path, (chunk) => lines.push(chunk), 1 << 16);
+  }
+  lines.end();
+}
+
+/** Every record of a session, compressed or not. */
+export const codexLines = (path: string, onLine: (line: Buffer) => boolean): void => pour(path, new LineSplitter(onLine));
+
+/** Codex sends AGENTS.md as if you had typed it, under a heading of its own. */
+export function agentsFile(text: string): { dir: string; text: string } | null {
+  const m = /^\s*# AGENTS\.md instructions(?: for ([^\n]+))?\n+([\s\S]*)$/.exec(text);
+  if (!m) return null;
+  return { dir: m[1]?.trim() ?? '', text: m[2]!.replace(/^\s*<INSTRUCTIONS>\n?/, '').replace(/\n?<\/INSTRUCTIONS>\s*$/, '').trim() };
+}
+
 /** "- name: description (file: r2/name/SKILL.md)", with the folders behind r0, r1, ... listed above. */
-function skills(body: string): Item[] {
+export function skills(body: string): Item[] {
   const roots = new Map([...body.matchAll(/^- `(r\d+)` = `([^`]+)`$/gm)].map((m) => [m[1]!, m[2]!]));
   return [...body.matchAll(/^- ([\w.:-]+): (.*)$/gm)].map((m) => {
     const root = roots.get(/\(file: (r\d+)\//.exec(m[2]!)?.[1] ?? '') ?? '';

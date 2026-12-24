@@ -24,4 +24,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: node dist/cli.js --help
+      - run: node plugin/dist/cli.js --help
+      # The plugin is installed from the repository as it is, so the build has to be committed.
+      - if: runner.os == 'Linux'
+        run: test -z "$(git status --porcelain plugin/dist)" || { git status --short plugin/dist; echo "Run npm run build and commit plugin/dist"; exit 1; }

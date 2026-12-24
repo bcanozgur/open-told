@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>open-told</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <strong class="name">open-told</strong>
+  <nav aria-label="Views">
+    <button type="button" id="tab-told" aria-pressed="true">Who told it</button>
+    <button type="button" id="tab-changes" aria-pressed="false">What changed</button>
+  </nav>
+  <label class="pick"><span>Session</span><select id="session" disabled><option>Loading sessions…</option></select></label>
+</header>
+
+<main id="told">
+  <h1 id="claim">Reading what your agent was told…</h1>
+  <p id="about" class="quiet"></p>
+
+  <form id="ask" role="search">
+    <label for="words">Your agent did something odd. What was it about?</label>
+    <div class="field"><input id="words" type="search" autocomplete="off" spellcheck="false" placeholder="commit, push"><button type="submit">Who told it?</button></div>
+    <p class="quiet">Finds every line with any of these words. Try <span id="tries"></span></p>
+  </form>
+
+  <div class="split">
+    <div class="core">
+      <canvas id="core" role="img" aria-label="Every line the agent was told, in order, colored by who said it"></canvas>
+      <p id="tip" class="quiet" aria-hidden="true"></p>
+    </div>
+    <section id="side" aria-live="polite"></section>
+  </div>
+</main>
+
+<main id="changes" hidden>
+  <h1>What changed in what your agents are told</h1>
+  <p class="quiet">Across all your sessions, newest first. Vendors change this text often, and not only with an update.</p>
+  <div class="filter" role="group" aria-label="Whose changes">
+    <button type="button" data-who="" aria-pressed="true">Everyone</button>
+    <button type="button" data-who="them" aria-pressed="false">Vendors</button>
+    <button type="button" data-who="you" aria-pressed="false">You</button>
+  </div>
+  <div id="log"><p class="quiet">Comparing your sessions…</p></div>
+</main>
+
+<dialog id="reader" aria-labelledby="reader-title">
+  <header><div><h2 id="reader-title"></h2><p id="reader-about" class="quiet"></p></div><button type="button" id="close">Close</button></header>
+  <div id="reader-text" tabindex="0"></div>
+</dialog>
+<footer class="quiet">Read from the records on this computer. Nothing was changed or sent.</footer>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

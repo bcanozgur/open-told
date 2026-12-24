@@ -479,7 +479,7 @@ function lists(agent: Agent, all: Snapshot[], kind: 'skill' | 'mcp'): Change[] {
 
 // ---------------------------------------------------------------- CLAUDE.md, AGENTS.md
 
-const short = (path: string, home: string) => (path.startsWith(home) ? '~' + path.slice(home.length) : path);
+const short = (path: string, home: string) => (path === home || (path.startsWith(home) && /^[\\/]/.test(path.slice(home.length))) ? '~' + path.slice(home.length) : path);
 /** The file and its folder are enough to know which one it is. */
 const brief = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
 const base = (path: string) => path.split(/[\\/]/).at(-1) ?? path;

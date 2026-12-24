@@ -1,0 +1,3 @@
+# Built files. CI checks that they match the source, so line endings must not differ.
+plugin/dist/** text eol=lf linguist-generated
+*.png binary

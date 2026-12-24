@@ -75,7 +75,8 @@ test('Codex: plain and compressed sessions read the same, up to the first answer
   const { snapshots, unreadable } = readers.codex({ home, env: {} });
   assert.equal(unreadable, 0);
   assert.equal(snapshots.length, 2);
-  assert.deepEqual(snapshots[0], snapshots[1]);
+  assert.deepEqual(snapshots.map((s) => s.session), ['a', 'b']);
+  assert.deepEqual({ ...snapshots[0], session: '', record: '' }, { ...snapshots[1], session: '', record: '' });
   const s = snapshots[0]!;
   assert.equal(item(s, 'system prompt')!.text, long);
   assert.equal(item(s, 'AGENTS.md')!.text, 'Use tabs.');

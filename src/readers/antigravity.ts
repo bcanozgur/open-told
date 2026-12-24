@@ -1,9 +1,12 @@
 import { closeSync, openSync, readdirSync, readSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { findFiles, parseJson } from '../files.ts';
 import { at, number, text, type Value } from '../protobuf.ts';
 import { sqlite, withDatabase } from '../sqlite.ts';
 import { toolText } from '../text.ts';
+import { called, CHAT, traceOf, type Source, type Trace } from '../trace.ts';
 import type { Item, Kind, ReadOptions, ReadResult, Snapshot } from '../types.ts';
 
 const SURFACES: Record<string, string> = { antigravity: 'app', 'antigravity-cli': 'cli', 'antigravity-ide': 'ide' };
@@ -24,25 +27,82 @@ export function readAntigravity({ home, onProgress }: ReadOptions): ReadResult {
   if (!files.length) return result;
   if (!sqlite()) return { ...result, note: 'needs Node 22.5 or newer' };
   const versions = cliVersions(join(home, '.gemini', 'antigravity-cli', 'log'));
+  let without = 0;
   files.forEach((file, i) => {
     try {
       const snap = readConversation(file.path, versions);
-      if (snap) result.snapshots.push(snap);
+      if (snap) result.snapshots.push({ ...snap, record: file.path });
+      if (snap && !snap.recorded.length) without++;
     } catch {
       result.unreadable++;
     }
     onProgress?.(i + 1, files.length);
   });
+  if (without) result.note = `${without === 1 ? 'one conversation doesn\'t' : `${without} conversations don't`} hold the main agent's prompt`;
   return result;
 }
 
 function readConversation(path: string, versions: [number, string][]): Snapshot | null {
-  const { call, step } = withDatabase(path, true, (db) => ({
+  const { call, step, place, typed } = withDatabase(path, true, (db) => ({
+    typed: Boolean(db.prepare(`select 1 from sqlite_master where name = 'steps' and sql like '%step_type%'`).get() && db.prepare(`select 1 from steps where step_type = ${TYPED} limit 1`).get()),
     call: db.prepare('select data from gen_metadata order by idx desc limit 1').get()?.data as Uint8Array | undefined,
-    step: db.prepare('select metadata from steps where metadata is not null order by idx desc limit 1').get()?.metadata as Uint8Array | undefined,
+    step: db.prepare('select metadata from steps where metadata is not null order by idx limit 1').get()?.metadata as Uint8Array | undefined,
+    place: workspace(db),
   }));
   if (!call || !step) return null;
-  return parseCall(Buffer.from(call), Buffer.from(step), path, versions);
+  const found = parseCall(Buffer.from(call), Buffer.from(step), path, versions);
+  if (found) return { ...found, project: place };
+  // Its newest call belongs to a subagent, and older ones have lost their prompt. What you typed is still there.
+  const seconds = number(at(Buffer.from(step), 1, 1)[0]);
+  const surface = SURFACES[basename(dirname(dirname(path)))] ?? 'app';
+  if (!typed || seconds === null) return null;
+  return { agent: 'antigravity', surface, mode: {}, version: null, model: text(at(Buffer.from(call), 1, 19)[0]) || null, time: seconds * 1000, session: basename(path, '.db'), project: place, items: [], recorded: [] };
+}
+
+const TYPED = 14;
+const TOOL = 132;
+const PASSED_ON = 101;
+
+/**
+ * Everything a conversation holds after the prompt. `step_payload` is one message of a protobuf without
+ * a published schema. Fields used:
+ *   5.1.1  time in seconds     19.2  what you typed
+ *   5.4    tool call: 2 name, 3 arguments as JSON     140.2.1  its output
+ *   114.4  a message passed on: 3 sender, 4 text
+ */
+export function readAntigravityTrace(path: string, s: Snapshot): Trace {
+  const trace = traceOf(s);
+  const rows = withDatabase(path, true, (db) => db.prepare(`select step_type as type, step_payload as data from steps where step_type in (${TYPED}, ${TOOL}, ${PASSED_ON}) and step_payload is not null order by idx`).all());
+  for (const row of rows) {
+    const data = Buffer.from(row.data as Uint8Array);
+    const time = (number(at(data, 5, 1, 1)[0]) ?? s.time / 1000) * 1000;
+    const add = (source: Source, body: string) => {
+      if (body.trim()) trace.pieces.push({ ...source, text: body.trim(), time, still: true });
+    };
+    if (row.type === TYPED) add(CHAT, text(at(data, 19, 2)[0]));
+    else if (row.type === PASSED_ON) {
+      const [sender, body] = [text(at(data, 114, 4, 3)[0]), text(at(data, 114, 4, 4)[0])];
+      add(sender === 'system' ? { origin: 'prompt', who: 'them', name: 'reminder' } : { origin: 'seen', who: 'other', name: body.startsWith('Task id') ? 'a background task' : 'another agent' }, body);
+    } else {
+      const input = parseJson(text(at(data, 5, 4, 3)[0])) ?? {};
+      const known = { file_path: input.AbsolutePath ?? input.TargetFile ?? input.Path, command: input.CommandLine, url: input.Url, query: input.Query ?? input.query };
+      add(called(text(at(data, 5, 4, 2)[0]) || 'a tool', known), at(data, 140, 2, 1).map(text).join('\n'));
+    }
+    trace.end = Math.max(trace.end, time);
+  }
+  return { ...trace, whole: true };
+}
+
+/** The folder a conversation is about: the first address in its metadata. Older databases don't have it. */
+function workspace(db: DatabaseSync): string {
+  if (!db.prepare("select 1 from sqlite_master where name = 'trajectory_metadata_blob'").get()) return '';
+  const data = db.prepare('select data from trajectory_metadata_blob limit 1').get()?.data as Uint8Array | undefined;
+  const address = data ? text(at(Buffer.from(data), 1, 1)[0]) : '';
+  try {
+    return address.startsWith('file:') ? fileURLToPath(address) : '';
+  } catch {
+    return '';
+  }
 }
 
 function parseCall(call: Buffer, step: Buffer, path: string, versions: [number, string][]): Snapshot | null {
@@ -82,6 +142,7 @@ function parseCall(call: Buffer, step: Buffer, path: string, versions: [number, 
     version: surface === 'cli' ? versionAt(versions, time) : null,
     model: text(at(call, 1, 19)[0]) || null,
     time,
+    session: basename(path, '.db'),
     project: '',
     items,
     recorded,

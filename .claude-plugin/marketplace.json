@@ -1,0 +1,16 @@
+{
+  "name": "open-told",
+  "owner": {
+    "name": "bcanozgur"
+  },
+  "metadata": {
+    "description": "Find out who told your coding agent to do that."
+  },
+  "plugins": [
+    {
+      "name": "open-told",
+      "source": "./plugin",
+      "description": "Ask who told your agent to do that, and get quotes instead of excuses."
+    }
+  ]
+}

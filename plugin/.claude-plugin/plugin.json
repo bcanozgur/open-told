@@ -1,0 +1,17 @@
+{
+  "name": "open-told",
+  "version": "0.2.0",
+  "description": "Ask who told your agent to do that, and get quotes instead of excuses.",
+  "author": {
+    "name": "bcanozgur"
+  },
+  "homepage": "https://github.com/bcanozgur/open-told#readme",
+  "repository": "https://github.com/bcanozgur/open-told",
+  "license": "MIT",
+  "keywords": [
+    "instructions",
+    "claude-md",
+    "system-prompt",
+    "debugging"
+  ]
+}
