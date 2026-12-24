@@ -8,8 +8,6 @@ You type a sentence. Your coding agent has read thousands of words around it: a 
 
 <img src="docs/page.png" alt="The open-told page after a search for commit and co-author. On the left, every line the agent was told as a thin colored stroke, with the matching ones lit up. On the right, quotes by speaker: you in this chat, you in CLAUDE.md, Claude Code in its own instructions, an MCP server, and a file it read." width="820">
 
-<sub>The session in this picture is made up.</sub>
-
 ## Install
 
 In Claude Code:
